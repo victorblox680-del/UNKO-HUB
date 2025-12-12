@@ -1,0 +1,506 @@
+-- UNKO HUB para Torre de Slap de Troll INSANO v2.0
+-- Otimizado para MOBILE (Celular)
+-- Usando Rayfield UI Library
+
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+local Window = Rayfield:CreateWindow({
+    Name = "UNKO HUB v2.0 | Torre de Slap",
+    LoadingTitle = "UNKO HUB",
+    LoadingSubtitle = "by UNKO - Atualizado!",
+    ConfigurationSaving = {
+        Enabled = true,
+        FolderName = "UnkoHub",
+        FileName = "UnkoConfig"
+    },
+    Discord = {
+        Enabled = false
+    },
+    KeySystem = false
+})
+
+-- Variáveis
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+
+local function GetCharacter()
+    return LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+end
+
+local function GetRootPart()
+    local char = GetCharacter()
+    return char:FindFirstChild("HumanoidRootPart")
+end
+
+local function GetHumanoid()
+    local char = GetCharacter()
+    return char:FindFirstChild("Humanoid")
+end
+
+-- Variáveis de controle
+local AntiHitEnabled = false
+local FlyEnabled = false
+local AutoFarmEnabled = false
+local FlySpeed = 50
+local OriginalPosition = nil
+local FlyConnection = nil
+local AutoFarmConnection = nil
+
+-- ANTI-HIT MELHORADO (Mais forte)
+local function ToggleAntiHit(enabled)
+    AntiHitEnabled = enabled
+    
+    if enabled then
+        _G.AntiHitConnection = RunService.Heartbeat:Connect(function()
+            pcall(function()
+                if not AntiHitEnabled then return end
+                
+                local rootPart = GetRootPart()
+                local humanoid = GetHumanoid()
+                local char = GetCharacter()
+                
+                if not rootPart or not humanoid or not char then return end
+                
+                -- Ancoragem temporária para evitar knockback
+                rootPart.Anchored = false
+                
+                -- Cancela TODA velocidade (mais agressivo)
+                if rootPart.AssemblyLinearVelocity.Magnitude > 30 then
+                    rootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+                    rootPart.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                    rootPart.Velocity = Vector3.new(0, 0, 0)
+                end
+                
+                -- Mantém personagem estável
+                humanoid.PlatformStand = false
+                humanoid.Sit = false
+                humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+                humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+                
+                -- Remove TODOS os objetos que causam movimento forçado
+                for _, v in pairs(char:GetDescendants()) do
+                    if v:IsA("BodyVelocity") or v:IsA("BodyGyro") or v:IsA("BodyPosition") 
+                       or v:IsA("BodyForce") or v:IsA("BodyAngularVelocity") 
+                       or v:IsA("BodyThrust") then
+                        v:Destroy()
+                    end
+                end
+                
+                -- Reseta rotação para evitar tombo
+                if rootPart.CFrame.LookVector.Y > 0.5 or rootPart.CFrame.LookVector.Y < -0.5 then
+                    rootPart.CFrame = CFrame.new(rootPart.Position) * CFrame.Angles(0, math.atan2(rootPart.CFrame.LookVector.X, rootPart.CFrame.LookVector.Z), 0)
+                end
+            end)
+        end)
+        
+        Rayfield:Notify({
+            Title = "Anti-Hit V2 Ativado",
+            Content = "Proteção máxima contra slaps!",
+            Duration = 3,
+            Image = 4483345998
+        })
+    else
+        if _G.AntiHitConnection then
+            _G.AntiHitConnection:Disconnect()
+            _G.AntiHitConnection = nil
+        end
+        
+        -- Reabilita estados normais
+        local humanoid = GetHumanoid()
+        if humanoid then
+            humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true)
+            humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, true)
+        end
+        
+        Rayfield:Notify({
+            Title = "Anti-Hit Desativado",
+            Content = "Proteção removida",
+            Duration = 3,
+            Image = 4483345998
+        })
+    end
+end
+
+-- FLY V3 (Igual Ronix)
+local function ToggleFly(enabled)
+    FlyEnabled = enabled
+    
+    if enabled then
+        local rootPart = GetRootPart()
+        local humanoid = GetHumanoid()
+        
+        if not rootPart or not humanoid then return end
+        
+        -- Cria BodyVelocity para voo
+        local BV = Instance.new("BodyVelocity")
+        BV.Name = "FlyVelocity"
+        BV.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+        BV.Velocity = Vector3.new(0, 0, 0)
+        BV.Parent = rootPart
+        
+        local BG = Instance.new("BodyGyro")
+        BG.Name = "FlyGyro"
+        BG.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+        BG.CFrame = rootPart.CFrame
+        BG.Parent = rootPart
+        
+        -- Loop de voo
+        FlyConnection = RunService.Heartbeat:Connect(function()
+            pcall(function()
+                if not FlyEnabled then return end
+                
+                local rp = GetRootPart()
+                local hum = GetHumanoid()
+                
+                if not rp or not hum then return end
+                
+                local Camera = workspace.CurrentCamera
+                local moveDirection = Vector3.new(0, 0, 0)
+                
+                -- Detecta teclas/touch pressionadas
+                if UserInputService:IsKeyDown(Enum.KeyCode.W) then
+                    moveDirection = moveDirection + Camera.CFrame.LookVector
+                end
+                if UserInputService:IsKeyDown(Enum.KeyCode.S) then
+                    moveDirection = moveDirection - Camera.CFrame.LookVector
+                end
+                if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+                    moveDirection = moveDirection - Camera.CFrame.RightVector
+                end
+                if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+                    moveDirection = moveDirection + Camera.CFrame.RightVector
+                end
+                if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+                    moveDirection = moveDirection + Vector3.new(0, 1, 0)
+                end
+                if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then
+                    moveDirection = moveDirection - Vector3.new(0, 1, 0)
+                end
+                
+                -- Atualiza velocidade
+                if BV and BV.Parent then
+                    BV.Velocity = moveDirection * FlySpeed
+                end
+                if BG and BG.Parent then
+                    BG.CFrame = Camera.CFrame
+                end
+                
+                hum.PlatformStand = true
+            end)
+        end)
+        
+        Rayfield:Notify({
+            Title = "Fly V3 Ativado",
+            Content = "Use WASD + Space/Shift para voar!",
+            Duration = 3,
+            Image = 4483345998
+        })
+    else
+        if FlyConnection then
+            FlyConnection:Disconnect()
+            FlyConnection = nil
+        end
+        
+        -- Remove objetos de voo
+        local rootPart = GetRootPart()
+        if rootPart then
+            for _, v in pairs(rootPart:GetChildren()) do
+                if v.Name == "FlyVelocity" or v.Name == "FlyGyro" then
+                    v:Destroy()
+                end
+            end
+        end
+        
+        local humanoid = GetHumanoid()
+        if humanoid then
+            humanoid.PlatformStand = false
+        end
+        
+        Rayfield:Notify({
+            Title = "Fly Desativado",
+            Content = "Voo desligado",
+            Duration = 3,
+            Image = 4483345998
+        })
+    end
+end
+
+-- Encontrar TODAS as mãos (incluindo pagas)
+local function FindAllSlapHands()
+    local hands = {}
+    
+    pcall(function()
+        for _, obj in pairs(Workspace:GetDescendants()) do
+            -- Procura por TouchInterest (indica objeto interagível)
+            if obj:IsA("TouchTransmitter") or obj.Parent:FindFirstChildOfClass("TouchTransmitter") then
+                local part = obj.Parent
+                if part and (part:IsA("Part") or part:IsA("MeshPart") or part:IsA("UnionOperation")) then
+                    local name = part.Name:lower()
+                    -- Inclui mãos pagas e normais
+                    if name:find("slap") or name:find("hand") or name:find("mao") 
+                       or name:find("palm") or name:find("troll") or name:find("click")
+                       or name:find("touch") or name:find("grab") then
+                        table.insert(hands, part)
+                    end
+                end
+            end
+        end
+    end)
+    
+    return hands
+end
+
+-- AUTO FARM (Sem teleporte, só toca nas mãos)
+local function ToggleAutoFarm(enabled)
+    AutoFarmEnabled = enabled
+    
+    if enabled then
+        Rayfield:Notify({
+            Title = "Auto Farm Iniciado",
+            Content = "Coletando mãos automaticamente...",
+            Duration = 3,
+            Image = 4483345998
+        })
+        
+        AutoFarmConnection = RunService.Heartbeat:Connect(function()
+            pcall(function()
+                if not AutoFarmEnabled then return end
+                
+                local rootPart = GetRootPart()
+                if not rootPart then return end
+                
+                local hands = FindAllSlapHands()
+                
+                for _, hand in ipairs(hands) do
+                    if not AutoFarmEnabled then break end
+                    
+                    -- Verifica distância
+                    local distance = (rootPart.Position - hand.Position).Magnitude
+                    
+                    -- Se estiver perto, toca na mão
+                    if distance < 20 then
+                        pcall(function()
+                            -- Simula toque na mão
+                            firetouchinterest(rootPart, hand, 0)
+                            task.wait(0.1)
+                            firetouchinterest(rootPart, hand, 1)
+                        end)
+                    end
+                end
+                
+                task.wait(0.5) -- Delay entre verificações
+            end)
+        end)
+    else
+        if AutoFarmConnection then
+            AutoFarmConnection:Disconnect()
+            AutoFarmConnection = nil
+        end
+        
+        Rayfield:Notify({
+            Title = "Auto Farm Desativado",
+            Content = "Farm interrompido",
+            Duration = 3,
+            Image = 4483345998
+        })
+    end
+end
+
+-- Teleportar para o final
+local function TeleportToEnd()
+    pcall(function()
+        local finishPart = nil
+        local highestY = -math.huge
+        
+        for _, obj in pairs(Workspace:GetDescendants()) do
+            local name = obj.Name:lower()
+            if name:find("finish") or name:find("end") or name:find("win") 
+               or name:find("final") or name:find("topo") or name:find("top") then
+                if obj:IsA("Part") or obj:IsA("MeshPart") then
+                    finishPart = obj
+                    break
+                end
+            end
+        end
+        
+        if not finishPart then
+            for _, obj in pairs(Workspace:GetDescendants()) do
+                if (obj:IsA("Part") or obj:IsA("MeshPart")) and obj.Position.Y > highestY then
+                    local name = obj.Name:lower()
+                    if not name:find("sky") and not name:find("cloud") then
+                        highestY = obj.Position.Y
+                        finishPart = obj
+                    end
+                end
+            end
+        end
+        
+        if finishPart then
+            local rootPart = GetRootPart()
+            if rootPart then
+                rootPart.CFrame = finishPart.CFrame * CFrame.new(0, 10, 0)
+                Rayfield:Notify({
+                    Title = "Sucesso",
+                    Content = "Teleportado para o TOPO!",
+                    Duration = 3,
+                    Image = 4483345998
+                })
+            end
+        else
+            Rayfield:Notify({
+                Title = "Erro",
+                Content = "Topo não encontrado!",
+                Duration = 3,
+                Image = 4483345998
+            })
+        end
+    end)
+end
+
+-- ABA PRINCIPAL
+local MainTab = Window:CreateTab("🏠 Principal", 4483345998)
+
+MainTab:CreateParagraph({Title = "🛡️ Anti-Hit V2", Content = "Proteção MÁXIMA contra slaps! Agora mais forte!"})
+
+MainTab:CreateToggle({
+    Name = "🛡️ Ativar Anti-Hit V2",
+    CurrentValue = false,
+    Flag = "AntiHitToggle",
+    Callback = function(Value)
+        ToggleAntiHit(Value)
+    end
+})
+
+local FlySection = MainTab:CreateSection("Fly V3")
+
+MainTab:CreateToggle({
+    Name = "✈️ Ativar Fly V3",
+    CurrentValue = false,
+    Flag = "FlyToggle",
+    Callback = function(Value)
+        ToggleFly(Value)
+    end
+})
+
+MainTab:CreateSlider({
+    Name = "⚡ Velocidade do Fly",
+    Range = {10, 200},
+    Increment = 5,
+    CurrentValue = 50,
+    Flag = "FlySpeed",
+    Callback = function(Value)
+        FlySpeed = Value
+    end
+})
+
+MainTab:CreateLabel("Use: WASD + Space (subir) + Shift (descer)")
+
+-- ABA AUTO FARM
+local FarmTab = Window:CreateTab("🎯 Auto Farm", 4483345998)
+
+FarmTab:CreateParagraph({Title = "🤖 Auto Farm Inteligente", Content = "Coleta todas as mãos automaticamente sem teleportar! Inclui mãos pagas!"})
+
+FarmTab:CreateToggle({
+    Name = "🎯 Ativar Auto Farm",
+    CurrentValue = false,
+    Flag = "AutoFarmToggle",
+    Callback = function(Value)
+        ToggleAutoFarm(Value)
+    end
+})
+
+FarmTab:CreateLabel("⚠️ Ande pela torre para coletar!")
+FarmTab:CreateLabel("✅ Detecta mãos pagas automaticamente")
+FarmTab:CreateLabel("✅ Não precisa teleportar")
+
+-- ABA TELEPORTES
+local TeleportTab = Window:CreateTab("📍 Teleportes", 4483345998)
+
+TeleportTab:CreateButton({
+    Name = "🏆 Teleportar para o Final",
+    Callback = function()
+        TeleportToEnd()
+    end
+})
+
+TeleportTab:CreateButton({
+    Name = "💾 Salvar Posição Atual",
+    Callback = function()
+        local rootPart = GetRootPart()
+        if rootPart then
+            OriginalPosition = rootPart.CFrame
+            Rayfield:Notify({
+                Title = "Posição Salva",
+                Content = "Posição armazenada!",
+                Duration = 2,
+                Image = 4483345998
+            })
+        end
+    end
+})
+
+TeleportTab:CreateButton({
+    Name = "↩️ Voltar para Posição Salva",
+    Callback = function()
+        if OriginalPosition then
+            local rootPart = GetRootPart()
+            if rootPart then
+                rootPart.CFrame = OriginalPosition
+                Rayfield:Notify({
+                    Title = "Teleportado",
+                    Content = "Voltou para a posição!",
+                    Duration = 2,
+                    Image = 4483345998
+                })
+            end
+        else
+            Rayfield:Notify({
+                Title = "Erro",
+                Content = "Nenhuma posição salva!",
+                Duration = 2,
+                Image = 4483345998
+            })
+        end
+    end
+})
+
+-- ABA CONFIGURAÇÕES
+local ConfigTab = Window:CreateTab("⚙️ Config", 4483345998)
+
+ConfigTab:CreateParagraph({Title = "UNKO HUB v2.0", Content = "Script ATUALIZADO para Torre de Slap de Troll INSANO"})
+
+ConfigTab:CreateLabel("📱 Otimizado para MOBILE")
+ConfigTab:CreateLabel("✅ Interface arrastável")
+ConfigTab:CreateLabel("✅ Fly V3 estilo Ronix")
+ConfigTab:CreateLabel("✅ Anti-Hit V2 melhorado")
+ConfigTab:CreateLabel("✅ Auto Farm sem teleporte")
+ConfigTab:CreateLabel("✅ Detecta mãos pagas")
+
+-- Atualizar ao respawnar
+LocalPlayer.CharacterAdded:Connect(function(char)
+    task.wait(2)
+    if AntiHitEnabled then
+        ToggleAntiHit(false)
+        task.wait(0.2)
+        ToggleAntiHit(true)
+    end
+    if FlyEnabled then
+        ToggleFly(false)
+        task.wait(0.2)
+        ToggleFly(true)
+    end
+end)
+
+-- Notificação inicial
+Rayfield:Notify({
+    Title = "UNKO HUB v2.0 Carregado!",
+    Content = "Atualizado com Fly V3 e Auto Farm!",
+    Duration = 5,
+    Image = 4483345998
+})
+
+print("UNKO HUB v2.0 carregado!")
+print("Novidades: Fly V3, Anti-Hit V2, Auto Farm sem TP!")
