@@ -1,0 +1,378 @@
+-- UNKO HUB para Torre de Slap de Troll INSANO
+-- Otimizado para MOBILE (Celular)
+-- Usando Rayfield UI Library
+
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+local Window = Rayfield:CreateWindow({
+    Name = "UNKO HUB | Torre de Slap",
+    LoadingTitle = "UNKO HUB",
+    LoadingSubtitle = "by UNKO",
+    ConfigurationSaving = {
+        Enabled = true,
+        FolderName = "UnkoHub",
+        FileName = "UnkoConfig"
+    },
+    Discord = {
+        Enabled = false
+    },
+    KeySystem = false
+})
+
+-- Variáveis
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local LocalPlayer = Players.LocalPlayer
+
+local function GetCharacter()
+    return LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+end
+
+local function GetRootPart()
+    local char = GetCharacter()
+    return char:WaitForChild("HumanoidRootPart", 5)
+end
+
+local function GetHumanoid()
+    local char = GetCharacter()
+    return char:WaitForChild("Humanoid", 5)
+end
+
+local AntiHitEnabled = false
+local OriginalPosition = nil
+local TeleportingToSlaps = false
+
+-- Função Anti-Hit
+local function ToggleAntiHit(enabled)
+    AntiHitEnabled = enabled
+    
+    if enabled then
+        _G.AntiHitConnection = RunService.Heartbeat:Connect(function()
+            pcall(function()
+                if not AntiHitEnabled then return end
+                
+                local rootPart = GetRootPart()
+                local humanoid = GetHumanoid()
+                
+                if not rootPart or not humanoid then return end
+                
+                -- Remove velocidade alta (slaps)
+                if rootPart.AssemblyLinearVelocity.Magnitude > 60 then
+                    rootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+                    rootPart.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                end
+                
+                -- Mantém personagem em pé
+                humanoid.PlatformStand = false
+                humanoid.Sit = false
+                
+                -- Remove objetos de knockback
+                local char = GetCharacter()
+                for _, v in pairs(char:GetDescendants()) do
+                    if v:IsA("BodyVelocity") or v:IsA("BodyGyro") or v:IsA("BodyPosition") or v:IsA("BodyForce") then
+                        v:Destroy()
+                    end
+                end
+            end)
+        end)
+        
+        Rayfield:Notify({
+            Title = "Anti-Hit Ativado",
+            Content = "Você não será jogado longe!",
+            Duration = 3,
+            Image = 4483345998
+        })
+    else
+        if _G.AntiHitConnection then
+            _G.AntiHitConnection:Disconnect()
+            _G.AntiHitConnection = nil
+        end
+        
+        Rayfield:Notify({
+            Title = "Anti-Hit Desativado",
+            Content = "Proteção removida",
+            Duration = 3,
+            Image = 4483345998
+        })
+    end
+end
+
+-- Encontrar mãos de slap
+local function FindAllSlapHands()
+    local hands = {}
+    
+    pcall(function()
+        -- Busca por mãos no workspace
+        for _, obj in pairs(Workspace:GetDescendants()) do
+            local name = obj.Name:lower()
+            if (name:find("slap") or name:find("hand") or name:find("mao") or name:find("palm") or name:find("troll")) 
+               and (obj:IsA("Part") or obj:IsA("MeshPart") or obj:IsA("UnionOperation")) 
+               and obj.Size.Magnitude > 5 then
+                table.insert(hands, obj)
+            end
+        end
+        
+        -- Busca em Models
+        for _, model in pairs(Workspace:GetChildren()) do
+            if model:IsA("Model") then
+                local modelName = model.Name:lower()
+                if modelName:find("slap") or modelName:find("hand") or modelName:find("troll") then
+                    for _, part in pairs(model:GetDescendants()) do
+                        if (part:IsA("Part") or part:IsA("MeshPart")) and part.Size.Magnitude > 5 then
+                            table.insert(hands, part)
+                        end
+                    end
+                end
+            end
+        end
+    end)
+    
+    return hands
+end
+
+-- Teleportar para todas as mãos
+local function TeleportToAllHands()
+    if TeleportingToSlaps then
+        Rayfield:Notify({
+            Title = "Aguarde",
+            Content = "Já está teleportando!",
+            Duration = 2,
+            Image = 4483345998
+        })
+        return
+    end
+    
+    TeleportingToSlaps = true
+    
+    pcall(function()
+        local rootPart = GetRootPart()
+        OriginalPosition = rootPart.CFrame
+        
+        local hands = FindAllSlapHands()
+        
+        if #hands == 0 then
+            Rayfield:Notify({
+                Title = "Erro",
+                Content = "Nenhuma mão encontrada!",
+                Duration = 3,
+                Image = 4483345998
+            })
+            TeleportingToSlaps = false
+            return
+        end
+        
+        Rayfield:Notify({
+            Title = "Teleportando",
+            Content = "Visitando " .. #hands .. " mãos...",
+            Duration = 3,
+            Image = 4483345998
+        })
+        
+        task.spawn(function()
+            for i, hand in ipairs(hands) do
+                if not TeleportingToSlaps then break end
+                
+                pcall(function()
+                    local rp = GetRootPart()
+                    if rp then
+                        rp.CFrame = hand.CFrame * CFrame.new(0, 5, 0)
+                    end
+                end)
+                
+                task.wait(0.2)
+            end
+            
+            task.wait(0.5)
+            
+            -- Volta para posição original
+            pcall(function()
+                if OriginalPosition then
+                    local rp = GetRootPart()
+                    if rp then
+                        rp.CFrame = OriginalPosition
+                    end
+                end
+            end)
+            
+            TeleportingToSlaps = false
+            
+            Rayfield:Notify({
+                Title = "Concluído",
+                Content = "Teleporte finalizado!",
+                Duration = 3,
+                Image = 4483345998
+            })
+        end)
+    end)
+end
+
+-- Teleportar para o final
+local function TeleportToEnd()
+    pcall(function()
+        local finishPart = nil
+        local highestY = -math.huge
+        
+        -- Busca pela parte final
+        for _, obj in pairs(Workspace:GetDescendants()) do
+            local name = obj.Name:lower()
+            if name:find("finish") or name:find("end") or name:find("win") or name:find("final") or name:find("topo") or name:find("top") then
+                if obj:IsA("Part") or obj:IsA("MeshPart") then
+                    finishPart = obj
+                    break
+                end
+            end
+        end
+        
+        -- Se não achou, pega o ponto mais alto
+        if not finishPart then
+            for _, obj in pairs(Workspace:GetDescendants()) do
+                if (obj:IsA("Part") or obj:IsA("MeshPart")) and obj.Position.Y > highestY then
+                    local name = obj.Name:lower()
+                    if not name:find("sky") and not name:find("cloud") and not name:find("sun") then
+                        highestY = obj.Position.Y
+                        finishPart = obj
+                    end
+                end
+            end
+        end
+        
+        if finishPart then
+            local rootPart = GetRootPart()
+            if rootPart then
+                rootPart.CFrame = finishPart.CFrame * CFrame.new(0, 10, 0)
+                Rayfield:Notify({
+                    Title = "Sucesso",
+                    Content = "Teleportado para o TOPO!",
+                    Duration = 3,
+                    Image = 4483345998
+                })
+            end
+        else
+            Rayfield:Notify({
+                Title = "Erro",
+                Content = "Topo não encontrado!",
+                Duration = 3,
+                Image = 4483345998
+            })
+        end
+    end)
+end
+
+-- ABA PRINCIPAL
+local MainTab = Window:CreateTab("🏠 Principal", 4483345998)
+local MainSection = MainTab:CreateSection("Anti-Hit")
+
+MainTab:CreateParagraph({Title = "Anti-Ragdoll", Content = "Impede que você seja jogado longe ao levar tapas das mãos trolls!"})
+
+local AntiHitToggle = MainTab:CreateToggle({
+    Name = "🛡️ Ativar Anti-Hit",
+    CurrentValue = false,
+    Flag = "AntiHitToggle",
+    Callback = function(Value)
+        ToggleAntiHit(Value)
+    end
+})
+
+-- ABA TELEPORTES
+local TeleportTab = Window:CreateTab("📍 Teleportes", 4483345998)
+local TeleportSection = TeleportTab:CreateSection("Teleportes Rápidos")
+
+TeleportTab:CreateButton({
+    Name = "🎯 Farm Todas as Mãos",
+    Callback = function()
+        TeleportToAllHands()
+    end
+})
+
+TeleportTab:CreateButton({
+    Name = "🏆 Teleportar para o Final",
+    Callback = function()
+        TeleportToEnd()
+    end
+})
+
+local PositionSection = TeleportTab:CreateSection("Gerenciar Posições")
+
+TeleportTab:CreateButton({
+    Name = "💾 Salvar Posição Atual",
+    Callback = function()
+        pcall(function()
+            local rootPart = GetRootPart()
+            if rootPart then
+                OriginalPosition = rootPart.CFrame
+                Rayfield:Notify({
+                    Title = "Posição Salva",
+                    Content = "Posição armazenada!",
+                    Duration = 2,
+                    Image = 4483345998
+                })
+            end
+        end)
+    end
+})
+
+TeleportTab:CreateButton({
+    Name = "↩️ Voltar para Posição Salva",
+    Callback = function()
+        pcall(function()
+            if OriginalPosition then
+                local rootPart = GetRootPart()
+                if rootPart then
+                    rootPart.CFrame = OriginalPosition
+                    Rayfield:Notify({
+                        Title = "Teleportado",
+                        Content = "Voltou para a posição!",
+                        Duration = 2,
+                        Image = 4483345998
+                    })
+                end
+            else
+                Rayfield:Notify({
+                    Title = "Erro",
+                    Content = "Nenhuma posição salva!",
+                    Duration = 2,
+                    Image = 4483345998
+                })
+            end
+        end)
+    end
+})
+
+-- ABA CONFIGURAÇÕES
+local ConfigTab = Window:CreateTab("⚙️ Config", 4483345998)
+local InfoSection = ConfigTab:CreateSection("Informações")
+
+ConfigTab:CreateParagraph({Title = "UNKO HUB v1.0", Content = "Script para Torre de Slap de Troll INSANO"})
+
+ConfigTab:CreateLabel("📱 Otimizado para MOBILE")
+ConfigTab:CreateLabel("✅ Interface pode ser arrastada")
+ConfigTab:CreateLabel("✅ Toque no ícone para minimizar")
+
+local FeaturesSection = ConfigTab:CreateSection("Recursos")
+
+ConfigTab:CreateLabel("🛡️ Anti-Hit (impede ragdoll)")
+ConfigTab:CreateLabel("🎯 Farm automático de mãos")
+ConfigTab:CreateLabel("🏆 Teleporte para o final")
+ConfigTab:CreateLabel("💾 Sistema de posições")
+
+-- Atualizar ao respawnar
+LocalPlayer.CharacterAdded:Connect(function(char)
+    task.wait(2)
+    if AntiHitEnabled then
+        ToggleAntiHit(false)
+        task.wait(0.2)
+        ToggleAntiHit(true)
+    end
+end)
+
+-- Notificação inicial
+Rayfield:Notify({
+    Title = "UNKO HUB Carregado!",
+    Content = "Bem-vindo! Arraste a UI para mover.",
+    Duration = 5,
+    Image = 4483345998
+})
+
+print("UNKO HUB carregado com sucesso!")
+print("Interface otimizada para celular!")
